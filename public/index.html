@@ -28,6 +28,7 @@
   <div class="home-actions">
     <button id="btn-online" class="btn big primary">🌐 Online játék baráttal</button>
     <button id="btn-bot" class="btn big">🤖 Játék gép ellen</button>
+    <button id="btn-resume" class="btn big primary hidden">↩ Folytatás — vissza a szobába (kód: <span id="resume-code"></span>)</button>
   </div>
 
   <div id="online-box" class="panel hidden">
@@ -39,7 +40,7 @@
              maxlength="4" placeholder="KÓD">
       <button id="btn-join" class="btn primary">Csatlakozás</button>
     </div>
-    <p id="reconnect-note" class="note hidden">Van félbehagyott meccsed ebben a böngészőben — csatlakozáskor automatikusan folytatjuk.</p>
+    <p id="reconnect-note" class="note hidden">Van félbehagyott meccsed ebben a böngészőben — a fenti Folytatás gombbal kódbeírás nélkül, ugyanabba a szobába léphetsz vissza.</p>
     <p class="note">A szobakódot mondd meg a partnerednek (pl. telefonon vagy üzenetben) — ő ugyanezen a linken csatlakozik.</p>
   </div>
 
@@ -78,7 +79,8 @@
       <input id="share-link" type="text" readonly>
       <button id="btn-copy" class="btn small primary">Másolás</button>
     </div>
-    <p class="note">Amint csatlakozik, a játék automatikusan indul. Ezt a fület ne zárd be.</p>
+    <p class="note">Amint csatlakozik, a játék automatikusan indul. Ha közben átváltasz másik appra (pl. elküldöd a linket), semmi gond: visszatéréskor a játék magától újracsatlakozik, a szobád és a helyed megmarad.</p>
+    <p id="wait-status" class="status"></p>
   </div>
 
   <div id="table" class="table hidden">

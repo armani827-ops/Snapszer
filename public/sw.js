@@ -3,7 +3,7 @@
    főképernyőre is kitehető legyen. A játék telepítés nélkül, puszta
    böngészőfülben is teljes értékűen működik; az online játékhoz élő
    hálózati kapcsolat kell (a WebSocket sosem megy gyorsítótárból). */
-const CACHE = 'snapszer-v4';
+const CACHE = 'snapszer-v5';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'engine.js', 'cards-data.js', 'manifest.webmanifest', 'icon.svg'];
 
 self.addEventListener('install', (e) => {

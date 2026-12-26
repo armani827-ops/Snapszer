@@ -73,7 +73,7 @@ function broadcastState(room) {
     if (seat && seat.ws) {
       send(seat.ws, {
         type: 'state',
-        view: Engine.viewFor(room.match, i),
+        view: room.match ? Engine.viewFor(room.match, i) : null,
         started: room.started,
         oppConnected: !!(room.seats[1 - i] && room.seats[1 - i].ws)
       });

@@ -85,15 +85,31 @@ let oppConnected = true;
 let armedMeld = null;
 let botMatch = null;
 let botBusy = false;
+let reconnectTimer = null;   // ütemezett újracsatlakozási próba időzítője
+let reconnectAttempts = 0;   // egymás utáni sikertelen újracsatlakozási próbák
+let joinPending = false;     // elküldtünk egy join üzenetet, még nem jött rá válasz
+let pendingJoinCode = null;  // melyik szobába szól a függő join
+let leavingGame = false;     // a játékos szándékosan lép ki — ilyenkor nem csatlakozunk újra
 
 const saved = (() => { try { return JSON.parse(localStorage.getItem('snapszer-session')); } catch { return null; } })();
-if (saved && saved.code) $('reconnect-note').classList.remove('hidden');
+if (saved && saved.code && saved.token) {
+  $('reconnect-note').classList.remove('hidden');
+  $('btn-resume').classList.remove('hidden');
+  $('resume-code').textContent = saved.code;
+}
 
 function showScreen(name) {
   $('screen-home').classList.toggle('hidden', name !== 'home');
   $('screen-game').classList.toggle('hidden', name !== 'game');
 }
 function setStatus(t) { const s = $('status'); if (s) s.textContent = t || ''; }
+/* Kapcsolati állapot: az asztal státuszsorába ÉS a várakozó nézetbe is kiírjuk,
+   mert a hiba tipikusan akkor történik, amikor a várakozó nézet látszik
+   (a játékos épp üzenetküldőben küldi a meghívólinket). */
+function connStatus(t) {
+  setStatus(t);
+  const w = $('wait-status'); if (w) w.textContent = t || '';
+}
 
 /* ================= Megjelenítés ================= */
 
@@ -265,6 +281,9 @@ function scheduleBot() {
 
 /* ================= Online ================= */
 
+const RECONNECT_DELAYS = [2000, 4000, 8000, 15000, 30000]; // növekvő késleltetés (ms)
+const RECONNECT_MAX = 20; // ennyi sikertelen próba után áll le az automatikus újracsatlakozás
+
 function connect(onOpen) {
   const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
   ws = new WebSocket(proto + location.host);
@@ -272,23 +291,90 @@ function connect(onOpen) {
   ws.addEventListener('message', (ev) => {
     const msg = JSON.parse(ev.data);
     if (msg.type === 'created' || msg.type === 'joined') {
+      joinPending = false;
+      stopReconnect();
       session = { code: msg.code, token: msg.token, seat: msg.seat };
       localStorage.setItem('snapszer-session', JSON.stringify(session));
       enterOnlineGame();
     } else if (msg.type === 'state') {
+      joinPending = false;
+      reconnectAttempts = 0;
       view = msg.view;
       oppConnected = msg.oppConnected;
       if (msg.started) { $('wait-box').classList.add('hidden'); $('table').classList.remove('hidden'); }
       render();
     } else if (msg.type === 'error') {
+      // Ha a SAJÁT szobánkba próbáltunk visszacsatlakozni, és a szerver szerint
+      // ilyen szoba már nincs, akkor a szoba végleg megszűnt — nincs mit várni.
+      const roomGone = joinPending && session && pendingJoinCode === session.code &&
+        msg.message.indexOf('Nincs ilyen szoba') !== -1;
+      joinPending = false;
+      if (roomGone) { onRoomGone(); return; }
       $('home-status').textContent = msg.message;
       setStatus(msg.message);
     }
   });
   ws.addEventListener('close', () => {
-    if (mode === 'online') setStatus('A kapcsolat megszakadt. Frissítsd az oldalt, és csatlakozz újra ugyanazzal a kóddal — a helyed megmarad.');
+    if (mode !== 'online' || leavingGame) return;
+    if (session) scheduleReconnect();
+    else setStatus('A kapcsolat megszakadt. Próbáld újra!');
   });
 }
+
+/* Automatikus újracsatlakozás: a telefon a háttérbe tett fül kapcsolatát
+   leállíthatja (pl. amíg a játékos üzenetküldőben elküldi a meghívólinket).
+   Ilyenkor a mentett ülés (kód + token) alapján magunktól visszacsatlakozunk,
+   a szerver ugyanarra a helyre ültet vissza, és az állás folytatódik. */
+function stopReconnect() {
+  reconnectAttempts = 0;
+  if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+}
+function scheduleReconnect() {
+  if (reconnectTimer || mode !== 'online' || leavingGame || !session) return;
+  if (reconnectAttempts >= RECONNECT_MAX) {
+    connStatus('Nem sikerült újracsatlakozni. A helyed a szobában megmarad — ha visszatérsz az oldalra, újra próbáljuk, a kezdőképernyőn pedig a Folytatás gombbal is visszajöhetsz.');
+    return;
+  }
+  const delay = RECONNECT_DELAYS[Math.min(reconnectAttempts, RECONNECT_DELAYS.length - 1)];
+  reconnectAttempts++;
+  connStatus('A kapcsolat megszakadt — automatikusan újracsatlakozunk… A helyed és az állás megmarad.');
+  reconnectTimer = setTimeout(() => { reconnectTimer = null; tryReconnect(); }, delay);
+}
+function tryReconnect() {
+  if (mode !== 'online' || leavingGame || !session) return;
+  if (ws && (ws.readyState === 0 || ws.readyState === 1)) return; // már kapcsolódik vagy él
+  joinPending = true;
+  pendingJoinCode = session.code;
+  connect(() => ws.send(JSON.stringify({ type: 'join', code: session.code, token: session.token })));
+}
+/* A szoba végleg megszűnt (a szerver már nem ismeri): a mentett ülést töröljük,
+   és érthetően szólunk a játékosnak. */
+function onRoomGone() {
+  stopReconnect();
+  localStorage.removeItem('snapszer-session');
+  session = null;
+  view = null;
+  mode = null;
+  showScreen('home');
+  $('room-badge').classList.add('hidden');
+  $('btn-resume').classList.add('hidden');
+  $('reconnect-note').classList.add('hidden');
+  $('home-status').textContent = 'A szoba, amelybe vissza szerettél volna csatlakozni, már megszűnt (túl régóta állt üresen, vagy a szerver újraindult). Hozz létre új szobát!';
+}
+/* Visszatérés a fülre: ha a kapcsolat közben elhalt, azonnal újracsatlakozunk,
+   nem várjuk ki a háttralévő késleltetést. */
+function retryOnReturn() {
+  if (mode !== 'online' || leavingGame || !session) return;
+  if (ws && ws.readyState <= 1) return; // él vagy épp kapcsolódik
+  if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+  reconnectAttempts = 0;
+  connStatus('Újracsatlakozás…');
+  tryReconnect();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') retryOnReturn();
+});
+window.addEventListener('online', retryOnReturn);
 
 function enterOnlineGame() {
   showScreen('game');
@@ -307,8 +393,23 @@ $('btn-join').addEventListener('click', () => {
   const code = $('join-code').value.trim().toUpperCase();
   if (code.length !== 4) { $('home-status').textContent = 'A szobakód 4 karakter.'; return; }
   mode = 'online';
+  leavingGame = false;
   const token = saved && saved.code === code ? saved.token : null;
+  joinPending = true;
+  pendingJoinCode = code;
   connect(() => ws.send(JSON.stringify({ type: 'join', code, token })));
+});
+$('btn-resume').addEventListener('click', () => {
+  if (!saved || !saved.code || !saved.token) return;
+  mode = 'online';
+  leavingGame = false;
+  session = { code: saved.code, token: saved.token, seat: saved.seat };
+  reconnectAttempts = 0;
+  joinPending = true;
+  pendingJoinCode = session.code;
+  $('home-status').textContent = '';
+  connStatus('Visszacsatlakozás a szobádba…');
+  connect(() => ws.send(JSON.stringify({ type: 'join', code: session.code, token: session.token })));
 });
 $('btn-copy').addEventListener('click', () => {
   const inp = $('share-link'); inp.select();
@@ -331,6 +432,8 @@ $('btn-bot').addEventListener('click', () => {
   scheduleBot();
 });
 $('btn-leave').addEventListener('click', () => {
+  leavingGame = true; // szándékos kilépés: ne induljon újracsatlakozás
+  stopReconnect();
   if (ws) { try { ws.close(); } catch {} ws = null; }
   location.href = location.pathname; // tiszta újratöltés a kezdőképernyőre (a token megmarad)
 });
