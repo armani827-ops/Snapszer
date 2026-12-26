@@ -56,7 +56,7 @@ function cardEl(card, cls) {
   const d = document.createElement('div');
   d.className = 'card ' + (cls || '');
   const img = document.createElement('img');
-  img.src = 'cards/' + card.id + '.png';
+  img.src = (window.CARDS_DATA && window.CARDS_DATA[card.id]) || ('cards/' + card.id + '.png');
   img.alt = E.SUIT_NAMES[card.suit] + ' ' + E.RANK[card.rank].name;
   img.draggable = false;
   img.addEventListener('error', () => { d.innerHTML = cardSVG(card); });
@@ -67,7 +67,7 @@ function backEl() {
   const d = document.createElement('div');
   d.className = 'card back';
   const img = document.createElement('img');
-  img.src = 'cards/hatlap.png';
+  img.src = (window.CARDS_DATA && window.CARDS_DATA.hatlap) || 'cards/hatlap.png';
   img.alt = 'Lap hátoldala';
   img.draggable = false;
   img.addEventListener('error', () => { d.innerHTML = backSVG(true); });
