@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="90" fill="#123524"/>
+  <g transform="rotate(-8 200 260)">
+    <rect x="110" y="130" width="180" height="252" rx="18" fill="#f7f2e3" stroke="#b9b09a" stroke-width="5"/>
+    <text x="140" y="200" font-size="64" font-weight="700" fill="#c0272d" font-family="Georgia,serif">Á</text>
+    <path d="M200 320c-38-30-56-48-56-68 0-15 11-24 24-24 10 0 22 5 32 18 10-13 22-18 32-18 13 0 24 9 24 24 0 20-18 38-56 68z" fill="#c0272d"/>
+  </g>
+  <g transform="rotate(9 320 260)">
+    <rect x="222" y="130" width="180" height="252" rx="18" fill="#f7f2e3" stroke="#b9b09a" stroke-width="5"/>
+    <text x="252" y="200" font-size="64" font-weight="700" fill="#22201b" font-family="Georgia,serif">K</text>
+    <path d="M262 268l16 20 34-40 34 40 16-20-8 44h-84z" fill="#d8b45a" stroke="#8a6d1f" stroke-width="4"/>
+  </g>
+  <text x="256" y="452" font-size="44" font-weight="700" fill="#d8b45a" text-anchor="middle" font-family="Georgia,serif">SNAPSZER</text>
+</svg>

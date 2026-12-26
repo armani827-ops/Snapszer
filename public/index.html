@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Snapszer — 66-os kártyajáték online</title>
+<meta name="description" content="Klasszikus snapszer (66) magyar kártyával — böngészőben, telepítés és regisztráció nélkül, online barátod ellen vagy gép ellen.">
+<meta name="theme-color" content="#123524">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ============ KEZDŐKÉPERNYŐ ============ -->
+<section id="screen-home" class="screen">
+  <div class="logo">
+    <div class="logo-cards" aria-hidden="true">
+      <span class="mini-card red">Á</span><span class="mini-card dark">K</span>
+    </div>
+    <h1>Snapszer</h1>
+    <p class="tagline">A klasszikus 66-os, magyar kártyával.<br>Csak nyisd meg a linket — telepítés és regisztráció nélkül.</p>
+  </div>
+
+  <div class="home-actions">
+    <button id="btn-online" class="btn big primary">🌐 Online játék baráttal</button>
+    <button id="btn-bot" class="btn big">🤖 Játék gép ellen</button>
+  </div>
+
+  <div id="online-box" class="panel hidden">
+    <button id="btn-create" class="btn primary">Új szoba létrehozása</button>
+    <div class="divider"><span>vagy</span></div>
+    <label class="lbl" for="join-code">Csatlakozás szobakóddal</label>
+    <div class="join-row">
+      <input id="join-code" type="text" inputmode="text" autocomplete="off" autocapitalize="characters"
+             maxlength="4" placeholder="KÓD">
+      <button id="btn-join" class="btn primary">Csatlakozás</button>
+    </div>
+    <p id="reconnect-note" class="note hidden">Van félbehagyott meccsed ebben a böngészőben — csatlakozáskor automatikusan folytatjuk.</p>
+    <p class="note">A szobakódot mondd meg a partnerednek (pl. telefonon vagy üzenetben) — ő ugyanezen a linken csatlakozik.</p>
+  </div>
+
+  <details class="rules">
+    <summary>Játékszabály röviden</summary>
+    <ul>
+      <li>20 lapos magyar pakli (Ász, Tízes, Király, Felső, Alsó), fejenként 6 lap, az alsó lap színe az adu.</li>
+      <li>Pontok: Ász 11, Tízes 10, Király 4, Felső 3, Alsó 2. Az utolsó ütés +10 pont.</li>
+      <li>Házasság (Király + Felső egy színből, kezdéskor bemondva): 20 pont, aduból 40.</li>
+      <li>Amíg a talon tart, szabadon dobhatsz; ha elfogy vagy lezárják, színre színt és felülütési kényszer van, szín hiányában adut kell tenni.</li>
+      <li>Adu-alsóval a talon alján lévő adu-lap kicserélhető; a talon kezdéskor le is zárható.</li>
+      <li>Snapszer-bemondás a parti elején: vállalod, hogy az ellenfél ütése nélkül éred el a 66-ot — siker 3 pont, bukás esetén az ellenfélé a 3 pont.</li>
+      <li>66 pontot elérő nyeri a partit. Győzelmi pont: ellenfél 33+ pontnál 1, 33 alatt 2, ütés nélkül 3. A meccs 7 pontig megy.</li>
+    </ul>
+  </details>
+  <p id="home-status" class="status"></p>
+</section>
+
+<!-- ============ JÁTÉKKÉPERNYŐ ============ -->
+<section id="screen-game" class="screen hidden">
+  <header class="topbar">
+    <button id="btn-leave" class="btn small ghost">← Kilépés</button>
+    <div class="scoreboard">
+      <div class="score"><span class="who">Te</span><strong id="score-you">0</strong></div>
+      <div class="score mid">meccs · 7-ig</div>
+      <div class="score"><span class="who" id="opp-name">Ellenfél</span><strong id="score-opp">0</strong></div>
+    </div>
+    <div id="room-badge" class="room-badge hidden">Szoba: <strong id="room-code"></strong></div>
+  </header>
+
+  <div id="wait-box" class="panel hidden">
+    <p>A szobád elkészült! 🎉</p>
+    <p class="room-big">Kód: <strong id="wait-code"></strong></p>
+    <p>Mondd meg a kódot a partnerednek, vagy küldd el neki ezt a linket:</p>
+    <div class="join-row">
+      <input id="share-link" type="text" readonly>
+      <button id="btn-copy" class="btn small primary">Másolás</button>
+    </div>
+    <p class="note">Amint csatlakozik, a játék automatikusan indul. Ezt a fület ne zárd be.</p>
+  </div>
+
+  <div id="table" class="table hidden">
+    <div class="opp-zone">
+      <div class="zone-label"><span id="opp-label">Ellenfél</span> · <span id="opp-info"></span></div>
+      <div id="opp-cards" class="card-row backs"></div>
+    </div>
+
+    <div class="mid-zone">
+      <div class="talon-box">
+        <div id="talon"></div>
+        <div class="talon-label" id="talon-label"></div>
+      </div>
+      <div class="trick-box">
+        <div id="trick" class="card-row"></div>
+        <div id="status" class="status"></div>
+      </div>
+      <div class="points-box">
+        <div>Parti-pontok</div>
+        <div class="points-line">Te: <strong id="pts-you">0</strong> · Ellenfél: <strong id="pts-opp">0</strong></div>
+        <div class="points-line small" id="tricks-line"></div>
+      </div>
+    </div>
+
+    <div id="actions" class="actions"></div>
+
+    <div class="my-zone">
+      <div class="zone-label">A lapjaid <span id="my-info"></span></div>
+      <div id="my-cards" class="card-row hand"></div>
+    </div>
+
+    <div id="banner" class="banner hidden"></div>
+    <details class="logbox"><summary>Játéknapló</summary><ul id="log"></ul></details>
+  </div>
+</section>
+
+<script src="engine.js"></script>
+<script src="app.js"></script>
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  }
+</script>
+</body>
+</html>

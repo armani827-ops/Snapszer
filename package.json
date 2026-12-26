@@ -1,0 +1,12 @@
+{
+  "name": "snapszer-jatek",
+  "version": "1.0.0",
+  "description": "Snapszer (66-os) kártyajáték — webes, PWA, online kétjátékos",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/simulate.js"
+  },
+  "engines": { "node": ">=18" },
+  "dependencies": { "ws": "^8.18.0" }
+}
