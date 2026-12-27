@@ -274,7 +274,11 @@ function scheduleBot() {
     E.applyAction(botMatch, 1, a);
     view = E.viewFor(botMatch, 0);
     render();
-    if (a.type === 'play') { botBusy = false; return; }
+    if (a.type === 'play') {
+      const after = botMatch.hand;
+      if (after && !after.over && after.turn === 1) { setTimeout(step, 650); return; } // a bot vitte az ütést — ő kezd újra
+      botBusy = false; return;
+    }
     setTimeout(step, 500); // csere/lezárás után a bot még kijátszik egy lapot
   }, 750);
 }
