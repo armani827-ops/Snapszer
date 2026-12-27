@@ -11,6 +11,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 const Engine = require('./game/engine');
+const ICON_FILES = require('./icons-data'); // base64-be ágyazott PNG ikonok (iOS-telepítéshez)
 
 const PORT = process.env.PORT || 8080;
 const PUBLIC = path.join(__dirname, 'public');
@@ -28,6 +29,12 @@ const server = http.createServer((req, res) => {
   if (urlPath === '/') urlPath = '/index.html';
   if (urlPath === '/engine.js') { // a böngészős bot-mód a motor fájlját tölti be
     return sendFile(res, path.join(__dirname, 'game', 'engine.js'));
+  }
+  const iconName = urlPath.slice(1);
+  if (Object.prototype.hasOwnProperty.call(ICON_FILES, iconName)) {
+    // PNG ikonok az icons-data.js-ből (az iOS csak PNG ikont fogad el)
+    res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' });
+    return res.end(Buffer.from(ICON_FILES[iconName], 'base64'));
   }
   const file = path.join(PUBLIC, urlPath);
   if (!file.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }
