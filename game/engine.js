@@ -72,6 +72,7 @@
       leader: leader,
       dealer: dealer,
       trick: [],                 // [{player, card}]
+      playedCards: [],           // a parti során már kijátszott lapok (nyilvános infó — a profi bot lapszámlálásához)
       points: [0, 0],            // ütésekből + bemondásokból gyűjtött pontok
       tricksWon: [0, 0],
       melds: [[], []],           // bemondott házasságok színei játékosonként
@@ -204,6 +205,7 @@
 
     // Lap eltávolítása és az ütésbe tétele
     hand.hands[player] = hand.hands[player].filter(function (c) { return c.id !== card.id; });
+    (hand.playedCards || (hand.playedCards = [])).push(card);
     if (hand.trick.length === 0) hand.lastTrick = null;
     hand.trick.push({ player: player, card: card });
     events.push({ t: 'play', player: player, card: card });
@@ -351,23 +353,53 @@
     return v;
   }
 
-  /* ---------------- Egyszerű bot (gyakorláshoz) ---------------- */
+  /* ---------------- Bot nehézségi szintekkel (gyakorláshoz) ----------------
+     botAction(hand, player, rng, level), level: 'kezdo' | 'halado' | 'profi'.
+     Alapértelmezett a 'halado' — ez pontosan a korábbi fix heurisztika.
+     - kezdo:  ugyanaz a heurisztika, de gyakori, élethű hibákkal (véletlen lap,
+               kihagyott csere/házasság, rosszkor lezárás).
+     - halado: a korábbi heurisztika változatlanul.
+     - profi:  lapszámláláson alapuló stratégia (lásd botProfi). Csak nyilvános
+               információt használ: saját kéz, már kijátszott lapok, bemondások,
+               az adu-jelző lap — az ellenfél rejtett lapjait sosem olvassa. */
 
-  function botAction(hand, player, rng) {
+  var BOT_CFG = {
+    kezdo:  { exchangeProb: 0.2,  closeProb: 0.05, closeMinPoints: 0,  meldProb: 0.3,  blunderProb: 0.35 },
+    halado: { exchangeProb: 0.9,  closeProb: 0.35, closeMinPoints: 45, meldProb: 0.85, blunderProb: 0 }
+  };
+
+  function botAction(hand, player, rng, level) {
     rng = rng || Math.random;
+    level = level || 'halado';
+    if (level === 'profi') return botProfi(hand, player, rng);
+    var cfg = BOT_CFG[level] || BOT_CFG.halado;
+    var act = botHeuristic(hand, player, rng, cfg);
+    // Kezdő hiba: a kijátszandó lapot időnként véletlen legális lapra cseréli
+    // (ilyenkor a házasság-bemondás is elmarad — elfelejti).
+    if (act && act.type === 'play' && cfg.blunderProb > 0 && rng() < cfg.blunderProb) {
+      var legal = legalActions(hand, player);
+      if (legal.cards.length) {
+        var c = legal.cards[Math.floor(rng() * legal.cards.length)];
+        return { type: 'play', card: c.id };
+      }
+    }
+    return act;
+  }
+
+  function botHeuristic(hand, player, rng, cfg) {
     var legal = legalActions(hand, player);
     if (!legal.cards.length) return null;
     var mine = hand.hands[player];
 
-    if (legal.canExchange && rng() < 0.9) return { type: 'exchange' };
-    if (legal.canClose && hand.points[player] >= 45 && rng() < 0.35) return { type: 'close' };
+    if (legal.canExchange && rng() < cfg.exchangeProb) return { type: 'exchange' };
+    if (legal.canClose && hand.points[player] >= cfg.closeMinPoints && rng() < cfg.closeProb) return { type: 'close' };
 
     var leading = hand.trick.length === 0;
     // Házasság: ha kezd és van párja, a királyt játssza ki bemondással (ha nem adu-ász szintű veszély)
     if (leading && legal.melds.length) {
       var suit = legal.melds[0];
       var k = mine.filter(function (c) { return c.suit === suit && c.rank === 'kiraly'; })[0];
-      if (k && rng() < 0.85) return { type: 'play', card: k.id, meld: suit };
+      if (k && rng() < cfg.meldProb) return { type: 'play', card: k.id, meld: suit };
     }
 
     var choices = legal.cards.slice();
@@ -404,6 +436,133 @@
     var dump = choices.filter(function (c) { return c.suit !== hand.trump; });
     var d = cheapest(dump.length ? dump : choices);
     return { type: 'play', card: (d || priciest(choices)).id };
+  }
+
+  /* ---------------- Profi bot: lapszámláló stratégia ----------------
+     Csak azt „tudja", amit egy figyelmes ember is tudhat: a saját lapjait,
+     a már kijátszott lapokat (hand.playedCards), a bemondott házasságokat
+     és a talon adu-jelző lapját. Az ellenfél kezét közvetlenül sosem nézi —
+     a még ismeretlen lapok halmazát a fenti nyilvános tényekből számolja. */
+
+  function botSeenSet(hand, player) {
+    var seen = {};
+    hand.hands[player].forEach(function (c) { seen[c.id] = true; });
+    (hand.playedCards || []).forEach(function (c) { seen[c.id] = true; });
+    if (hand.trumpCard) seen[hand.trumpCard.id] = true;
+    return seen;
+  }
+  // Igaz, ha a lap a színéből már a legerősebb „élő" lap: minden erősebb lap
+  // már kijátszott vagy a botnál (illetve az adu-jelző) van — biztos ütés.
+  function botIsBoss(seen, card) {
+    for (var i = 0; i < RANKS.length; i++) {
+      var r = RANKS[i];
+      if (r.strength > RANK[card.rank].strength && !seen[card.suit + '-' + r.id]) return false;
+    }
+    return true;
+  }
+
+  function botProfi(hand, player, rng) {
+    var legal = legalActions(hand, player);
+    if (!legal.cards.length) return null;
+    var mine = hand.hands[player];
+    var opp = 1 - player;
+    var seen = botSeenSet(hand, player);
+    var unseen = makeDeck().filter(function (c) { return !seen[c.id]; }); // ellenfél keze + talon
+    var closed = isClosedPhase(hand);
+    var leading = hand.trick.length === 0;
+
+    function byPointsAsc(a, b) { return cardPoints(a) - cardPoints(b) || cardStrength(a) - cardStrength(b); }
+    function byPointsDesc(a, b) { return cardPoints(b) - cardPoints(a) || cardStrength(b) - cardStrength(a); }
+    function cheapest(cs) { return cs.slice().sort(byPointsAsc)[0]; }
+    function priciest(cs) { return cs.slice().sort(byPointsDesc)[0]; }
+    function isBoss(c) { return botIsBoss(seen, c); }
+    // Eldobás: legolcsóbb nem-főnök nem-adu → nem-főnök adu → legolcsóbb főnök.
+    // A főnök lapokat (biztos jövőbeli ütéseket) nem pazarolja el vesztes ütésre.
+    function bestDiscard(cs) {
+      var a = cs.filter(function (c) { return c.suit !== hand.trump && !isBoss(c); });
+      if (a.length) return cheapest(a);
+      var b = cs.filter(function (c) { return !isBoss(c); });
+      if (b.length) return cheapest(b);
+      return cheapest(cs);
+    }
+    function play(c) { return { type: 'play', card: c.id }; }
+
+    var choices = legal.cards.slice();
+
+    if (leading) {
+      // Adu-alsó csere: mindig előnyös (a leggyengébb adut erősebb lapra cseréljük).
+      if (legal.canExchange) return { type: 'exchange' };
+
+      // Házasság: mindig bemondjuk, a királlyal. Ha több is van, az adu-házasság
+      // a legértékesebb (40 pont), azzal kezdünk.
+      if (legal.melds.length) {
+        var suit = legal.melds.indexOf(hand.trump) !== -1 ? hand.trump : legal.melds[0];
+        var k = mine.filter(function (c) { return c.suit === suit && c.rank === 'kiraly'; })[0];
+        if (k) return { type: 'play', card: k.id, meld: suit };
+      }
+
+      // Lezárás: csak akkor, ha a számolt lapok alapján a 66 reálisan megvan:
+      // saját pont + főnök lapok biztos pontjai + ütésenként várható rátett pont,
+      // és az ellenfél sem áll közel a célhoz, és van elég adu a kézben.
+      if (legal.canClose) {
+        var bossPts = 0, bossCount = 0;
+        mine.forEach(function (c) { if (isBoss(c)) { bossPts += cardPoints(c); bossCount++; } });
+        var trumpCount = mine.filter(function (c) { return c.suit === hand.trump; }).length;
+        var estimate = hand.points[player] + bossPts + bossCount * 4;
+        if (legal.melds.length) estimate += legal.melds.indexOf(hand.trump) !== -1 ? 40 : 20;
+        if (estimate >= 68 && hand.points[opp] <= 44 && trumpCount >= 2) return { type: 'close' };
+      }
+
+      var bosses = choices.filter(isBoss);
+      if (closed) {
+        // Zárt fázisban az ellenfélnek színre színt és felülütést kötelező tennie:
+        // a legértékesebb főnökkel kezdve behúzzuk a rátett pontjait is.
+        if (bosses.length) return play(priciest(bosses));
+        // Adu-túlsúly: ha nálam több adu van, mint amennyi még kint lehet összesen,
+        // adukezdéssel kifárasztom az ellenfél aduját.
+        var unseenTrumps = unseen.filter(function (c) { return c.suit === hand.trump; }).length;
+        var myTrumps = choices.filter(function (c) { return c.suit === hand.trump; });
+        if (myTrumps.length && myTrumps.length > unseenTrumps) return play(cheapest(myTrumps));
+        return play(bestDiscard(choices));
+      }
+      // Nyitott fázis: olcsó, értéktelen lappal kezdünk — kivéve a végjátékban /
+      // pontközelben, ahol a nem-adu főnök biztos pontbehúzása többet ér.
+      var nonTrumpBosses = bosses.filter(function (c) { return c.suit !== hand.trump; });
+      if (nonTrumpBosses.length && (hand.points[player] >= 45 || stockCount(hand) <= 2)) {
+        return play(priciest(nonTrumpBosses));
+      }
+      var pool = choices.filter(function (c) { return c.suit !== hand.trump && !isBoss(c); });
+      if (!pool.length) pool = choices.filter(function (c) { return !isBoss(c); });
+      if (!pool.length) pool = choices;
+      return play(cheapest(pool));
+    }
+
+    // ---- Válaszadás ----
+    var led = hand.trick[0].card;
+    var winners = choices.filter(function (c) {
+      return trickWinner(hand, hand.trick[0], { player: player, card: c }) === player;
+    });
+    if (closed) {
+      // Kényszerhelyzet: a legolcsóbb nyerővel viszünk, különben okos eldobás.
+      if (winners.length) return play(cheapest(winners));
+      return play(bestDiscard(choices));
+    }
+    // Nyitott fázis
+    var nonTrumpWinners = winners.filter(function (c) { return c.suit !== hand.trump; });
+    if (nonTrumpWinners.length) {
+      var w = cheapest(nonTrumpWinners);
+      // Csapda-megtartás: ha az egyetlen nyerő egy főnök tízes/ász és az ütés
+      // szinte értéktelen, korai játékban inkább megtartjuk későbbre.
+      var keepTrap = nonTrumpWinners.length === 1 && isBoss(w) && cardPoints(w) >= 10 &&
+                     cardPoints(led) <= 3 && stockCount(hand) > 2;
+      if (!keepTrap) return play(w);
+    }
+    var trumpWinners = winners.filter(function (c) { return c.suit === hand.trump; });
+    if (trumpWinners.length) {
+      // Aduval csak értékes ütést viszünk, vagy ha az ellenfél közel a 66-hoz.
+      if (cardPoints(led) >= 10 || hand.points[opp] >= 52) return play(cheapest(trumpWinners));
+    }
+    return play(bestDiscard(choices));
   }
 
   var api = {

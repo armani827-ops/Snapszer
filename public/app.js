@@ -85,6 +85,8 @@ let oppConnected = true;
 let armedMeld = null;
 let botMatch = null;
 let botBusy = false;
+let botLevel = 'halado';     // 'kezdo' | 'halado' | 'profi' — a gép nehézségi szintje
+const BOT_LEVEL_NAMES = { kezdo: 'Kezdő', halado: 'Haladó', profi: 'Profi' };
 let reconnectTimer = null;   // ütemezett újracsatlakozási próba időzítője
 let reconnectAttempts = 0;   // egymás utáni sikertelen újracsatlakozási próbák
 let joinPending = false;     // elküldtünk egy join üzenetet, még nem jött rá válasz
@@ -269,7 +271,7 @@ function scheduleBot() {
   setTimeout(function step() {
     const cur = botMatch.hand;
     if (!cur || cur.over || cur.turn !== 1) { botBusy = false; view = E.viewFor(botMatch, 0); render(); return; }
-    const a = E.botAction(cur, 1);
+    const a = E.botAction(cur, 1, null, botLevel);
     if (!a) { botBusy = false; return; }
     E.applyAction(botMatch, 1, a);
     view = E.viewFor(botMatch, 0);
@@ -391,7 +393,10 @@ function enterOnlineGame() {
   }
 }
 
-$('btn-online').addEventListener('click', () => $('online-box').classList.toggle('hidden'));
+$('btn-online').addEventListener('click', () => {
+  $('bot-box').classList.add('hidden');
+  $('online-box').classList.toggle('hidden');
+});
 $('btn-create').addEventListener('click', () => { mode = 'online'; connect(() => ws.send(JSON.stringify({ type: 'create' }))); });
 $('btn-join').addEventListener('click', () => {
   const code = $('join-code').value.trim().toUpperCase();
@@ -423,6 +428,15 @@ $('btn-copy').addEventListener('click', () => {
   setTimeout(() => $('btn-copy').textContent = 'Másolás', 1500);
 });
 $('btn-bot').addEventListener('click', () => {
+  $('online-box').classList.add('hidden');
+  $('bot-box').classList.toggle('hidden');
+});
+$('btn-bot-cancel').addEventListener('click', () => $('bot-box').classList.add('hidden'));
+document.querySelectorAll('#bot-box [data-level]').forEach(btn => {
+  btn.addEventListener('click', () => startBot(btn.dataset.level));
+});
+function startBot(level) {
+  botLevel = BOT_LEVEL_NAMES[level] ? level : 'halado';
   mode = 'bot';
   botMatch = E.createMatch();
   E.startHand(botMatch);
@@ -430,11 +444,11 @@ $('btn-bot').addEventListener('click', () => {
   showScreen('game');
   $('room-badge').classList.add('hidden');
   $('wait-box').classList.add('hidden');
-  $('opp-name').textContent = 'Gép';
-  $('opp-label').textContent = 'Gép';
+  $('opp-name').textContent = `Gép · ${BOT_LEVEL_NAMES[botLevel]}`;
+  $('opp-label').textContent = `Gép · ${BOT_LEVEL_NAMES[botLevel]}`;
   render();
   scheduleBot();
-});
+}
 $('btn-leave').addEventListener('click', () => {
   leavingGame = true; // szándékos kilépés: ne induljon újracsatlakozás
   stopReconnect();

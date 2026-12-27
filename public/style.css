@@ -43,6 +43,9 @@ body {
 .btn:disabled { opacity: .45; }
 .btn.armed { outline: 3px solid var(--gold); background: #ffe9a8; color: #2a2103; font-weight: 700; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin: 12px 0; }
+.level-box { display: grid; gap: 10px; }
+.level-box .note { margin: 0; }
+.level-box .lvl-sub { font-size: 13px; opacity: .75; font-weight: 400; }
 .divider { display: flex; align-items: center; gap: 10px; margin: 14px 0; opacity: .7; }
 .divider::before, .divider::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
 .lbl { display: block; margin-bottom: 6px; font-size: 14px; opacity: .85; }
