@@ -345,7 +345,6 @@
         yourTricks: hand.tricksWon[player],
         oppTricks: hand.tricksWon[1 - player],
         yourWonTricks: hand.trickHistory.filter(function (t) { return t.winner === player; }),
-        oppWonTricks: hand.trickHistory.filter(function (t) { return t.winner !== player; }),
         yourMelds: hand.melds[player].slice(),
         oppMelds: hand.melds[1 - player].slice(),
         over: hand.over,

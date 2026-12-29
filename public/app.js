@@ -220,7 +220,6 @@ function renderTricks(h) {
     list.forEach(t => box.appendChild(trickRow(t)));
   };
   section((yourDisplayName || myName() || 'Te') + ' vitte', h.yourWonTricks || []);
-  section((oppDisplayName || 'Ellenfél') + ' vitte', h.oppWonTricks || []);
 }
 
 function renderActions() {
