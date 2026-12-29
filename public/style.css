@@ -55,6 +55,15 @@ body {
   background: rgba(0,0,0,.25); color: #fff; text-transform: uppercase; letter-spacing: 3px; text-align: center;
 }
 #share-link { text-transform: none; letter-spacing: 0; text-align: left; font-size: 13px; }
+.name-box input {
+  width: 100%; box-sizing: border-box; padding: 12px; font-size: 17px; border-radius: 10px; border: 1px solid var(--line);
+  background: rgba(0,0,0,.25); color: #fff; text-align: center;
+}
+.trick-row { display: flex; align-items: center; gap: 5px; margin: 5px 0; }
+.trick-row .card.mini { width: 34px; height: 49px; border-radius: 5px; }
+.trick-pts { font-size: 12.5px; opacity: .8; margin-left: 4px; }
+.tricks-head { font-weight: 700; font-size: 13.5px; margin: 9px 0 3px; }
+.tricks-none { font-size: 12.5px; opacity: .65; margin: 2px 0 4px; }
 .note { font-size: 13px; opacity: .75; line-height: 1.45; }
 .status { min-height: 20px; text-align: center; color: #ffd97a; font-size: 15px; }
 .rules { margin-top: 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; }

@@ -74,6 +74,12 @@ function makeRoom() {
 function seatOf(room, token) {
   return room.seats.findIndex(s => s && s.token === token);
 }
+/* Játékosnév: a klienstől érkező, megtisztított megjelenítési név (max. 20
+   karakter, vezérlőkarakterek nélkül). Nem azonosító — csak kijelzésre megy. */
+function cleanName(n) {
+  if (typeof n !== 'string') return '';
+  return n.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 20);
+}
 function send(ws, obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
 function broadcastState(room) {
   room.seats.forEach((seat, i) => {
@@ -82,6 +88,8 @@ function broadcastState(room) {
         type: 'state',
         view: room.match ? Engine.viewFor(room.match, i) : null,
         started: room.started,
+        yourName: seat.name || '',
+        oppName: (room.seats[1 - i] && room.seats[1 - i].name) || '',
         oppConnected: !!(room.seats[1 - i] && room.seats[1 - i].ws)
       });
     }
@@ -114,7 +122,7 @@ wss.on('connection', (ws) => {
       room = makeRoom();
       seat = 0;
       const token = newToken();
-      room.seats[0] = { token, ws };
+      room.seats[0] = { token, ws, name: cleanName(msg.name) };
       room.lastActive = Date.now();
       return send(ws, { type: 'created', code: room.code, token, seat: 0 });
     }
@@ -128,6 +136,8 @@ wss.on('connection', (ws) => {
         if (s !== -1) {
           room = r; seat = s;
           room.seats[s].ws = ws;
+          const nm = cleanName(msg.name);
+          if (nm) room.seats[s].name = nm;
           room.lastActive = Date.now();
           send(ws, { type: 'joined', code: room.code, token: msg.token, seat: s });
           return broadcastState(room);
@@ -137,7 +147,7 @@ wss.on('connection', (ws) => {
       if (free === -1) return send(ws, { type: 'error', message: 'A szoba már tele van.' });
       room = r; seat = free;
       const token = newToken();
-      room.seats[free] = { token, ws };
+      room.seats[free] = { token, ws, name: cleanName(msg.name) };
       room.lastActive = Date.now();
       send(ws, { type: 'joined', code: room.code, token, seat: free });
       if (room.seats.every(s => s)) {

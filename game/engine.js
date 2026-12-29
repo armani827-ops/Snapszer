@@ -78,6 +78,7 @@
       melds: [[], []],           // bemondott házasságok színei játékosonként
       closedBy: null,            // ki zárta le a talont (null = nem zárták le)
       lastTrick: null,           // az utoljára elvitt ütés {cards, winner} — kijelzéshez
+      trickHistory: [],          // az összes elvitt ütés időrendben: {cards:[a,b], winner, points} — az „Ütések" nézethez (nyilvános infó)
       snapszerBy: null,          // ki mondott snapszert
       lastTrickWinner: null,
       over: false,
@@ -228,6 +229,7 @@
     hand.points[winner] += pts;
     events.push({ t: 'trick', winner: winner, points: pts, cards: [a.card, b.card] });
     hand.lastTrick = { cards: [a.card, b.card], winner: winner };
+    hand.trickHistory.push({ cards: [a.card, b.card], winner: winner, points: pts });
     hand.trick = [];
 
     // Parti vége?
@@ -342,6 +344,8 @@
         oppPoints: hand.points[1 - player],
         yourTricks: hand.tricksWon[player],
         oppTricks: hand.tricksWon[1 - player],
+        yourWonTricks: hand.trickHistory.filter(function (t) { return t.winner === player; }),
+        oppWonTricks: hand.trickHistory.filter(function (t) { return t.winner !== player; }),
         yourMelds: hand.melds[player].slice(),
         oppMelds: hand.melds[1 - player].slice(),
         over: hand.over,

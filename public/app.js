@@ -93,6 +93,12 @@ let joinPending = false;     // elküldtünk egy join üzenetet, még nem jött 
 let pendingJoinCode = null;  // melyik szobába szól a függő join
 let leavingGame = false;     // a játékos szándékosan lép ki — ilyenkor nem csatlakozunk újra
 
+let yourDisplayName = '';    // saját megjelenítési név (szerver visszaigazolja)
+let oppDisplayName = '';     // ellenfél megjelenítési neve
+function myName() { const el = $('player-name'); return el ? el.value.trim().slice(0, 20) : ''; }
+try { $('player-name').value = localStorage.getItem('snapszer-name') || ''; } catch {}
+$('player-name').addEventListener('input', () => { try { localStorage.setItem('snapszer-name', myName()); } catch {} });
+
 const saved = (() => { try { return JSON.parse(localStorage.getItem('snapszer-session')); } catch { return null; } })();
 if (saved && saved.code && saved.token) {
   $('reconnect-note').classList.remove('hidden');
@@ -150,6 +156,13 @@ function render() {
     tr.appendChild(n);
   }
 
+  const yn = yourDisplayName || myName() || 'Te';
+  $('you-name').textContent = yn;
+  $('pts-you-name').textContent = yn;
+  const on = oppDisplayName || 'Ellenfél';
+  $('pts-opp-name').textContent = on;
+  if (mode === 'online') { $('opp-name').textContent = on; $('opp-label').textContent = on; }
+
   $('pts-you').textContent = h.yourPoints;
   $('pts-opp').textContent = h.oppPoints;
   $('tricks-line').textContent = `Ütések: ${h.yourTricks} – ${h.oppTricks} · ${view.handNumber}. parti`;
@@ -174,6 +187,40 @@ function render() {
 
   const log = $('log'); log.innerHTML = '';
   h.log.forEach(line => { const li = document.createElement('li'); li.textContent = line; log.appendChild(li); });
+
+  renderTricks(h);
+}
+
+/* „Ütések" nézet a napló fölött: az elvitt lap-párok játékosonként, hogy
+   visszanézhető legyen, ki mit vitt — és mi lehet még kint. */
+function trickRow(t) {
+  const row = document.createElement('div');
+  row.className = 'trick-row';
+  t.cards.forEach(c => row.appendChild(cardEl(c, 'mini')));
+  const p = document.createElement('span');
+  p.className = 'trick-pts';
+  p.textContent = t.points + ' pont';
+  row.appendChild(p);
+  return row;
+}
+function renderTricks(h) {
+  const box = $('tricks-list'); if (!box) return;
+  box.innerHTML = '';
+  const section = (title, list) => {
+    const head = document.createElement('div');
+    head.className = 'tricks-head';
+    head.textContent = `${title} (${list.length})`;
+    box.appendChild(head);
+    if (!list.length) {
+      const n = document.createElement('div');
+      n.className = 'tricks-none';
+      n.textContent = 'Még nincs elvitt ütés.';
+      box.appendChild(n);
+    }
+    list.forEach(t => box.appendChild(trickRow(t)));
+  };
+  section((yourDisplayName || myName() || 'Te') + ' vitte', h.yourWonTricks || []);
+  section((oppDisplayName || 'Ellenfél') + ' vitte', h.oppWonTricks || []);
 }
 
 function renderActions() {
@@ -306,6 +353,8 @@ function connect(onOpen) {
       joinPending = false;
       reconnectAttempts = 0;
       view = msg.view;
+      yourDisplayName = msg.yourName || '';
+      oppDisplayName = msg.oppName || '';
       oppConnected = msg.oppConnected;
       if (msg.started) { $('wait-box').classList.add('hidden'); $('table').classList.remove('hidden'); }
       render();
@@ -351,7 +400,7 @@ function tryReconnect() {
   if (ws && (ws.readyState === 0 || ws.readyState === 1)) return; // már kapcsolódik vagy él
   joinPending = true;
   pendingJoinCode = session.code;
-  connect(() => ws.send(JSON.stringify({ type: 'join', code: session.code, token: session.token })));
+  connect(() => ws.send(JSON.stringify({ type: 'join', code: session.code, token: session.token, name: myName() })));
 }
 /* A szoba végleg megszűnt (a szerver már nem ismeri): a mentett ülést töröljük,
    és érthetően szólunk a játékosnak. */
@@ -397,7 +446,7 @@ $('btn-online').addEventListener('click', () => {
   $('bot-box').classList.add('hidden');
   $('online-box').classList.toggle('hidden');
 });
-$('btn-create').addEventListener('click', () => { mode = 'online'; connect(() => ws.send(JSON.stringify({ type: 'create' }))); });
+$('btn-create').addEventListener('click', () => { mode = 'online'; connect(() => ws.send(JSON.stringify({ type: 'create', name: myName() }))); });
 $('btn-join').addEventListener('click', () => {
   const code = $('join-code').value.trim().toUpperCase();
   if (code.length !== 4) { $('home-status').textContent = 'A szobakód 4 karakter.'; return; }
@@ -406,7 +455,7 @@ $('btn-join').addEventListener('click', () => {
   const token = saved && saved.code === code ? saved.token : null;
   joinPending = true;
   pendingJoinCode = code;
-  connect(() => ws.send(JSON.stringify({ type: 'join', code, token })));
+  connect(() => ws.send(JSON.stringify({ type: 'join', code, token, name: myName() })));
 });
 $('btn-resume').addEventListener('click', () => {
   if (!saved || !saved.code || !saved.token) return;
@@ -418,7 +467,7 @@ $('btn-resume').addEventListener('click', () => {
   pendingJoinCode = session.code;
   $('home-status').textContent = '';
   connStatus('Visszacsatlakozás a szobádba…');
-  connect(() => ws.send(JSON.stringify({ type: 'join', code: session.code, token: session.token })));
+  connect(() => ws.send(JSON.stringify({ type: 'join', code: session.code, token: session.token, name: myName() })));
 });
 $('btn-copy').addEventListener('click', () => {
   const inp = $('share-link'); inp.select();
@@ -438,6 +487,8 @@ document.querySelectorAll('#bot-box [data-level]').forEach(btn => {
 function startBot(level) {
   botLevel = BOT_LEVEL_NAMES[level] ? level : 'halado';
   mode = 'bot';
+  yourDisplayName = myName();
+  oppDisplayName = `Gép · ${BOT_LEVEL_NAMES[botLevel]}`;
   botMatch = E.createMatch();
   E.startHand(botMatch);
   view = E.viewFor(botMatch, 0);
