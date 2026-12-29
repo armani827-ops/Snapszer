@@ -364,8 +364,8 @@
                az adu-jelző lap — az ellenfél rejtett lapjait sosem olvassa. */
 
   var BOT_CFG = {
-    kezdo:  { exchangeProb: 0.2,  closeProb: 0.05, closeMinPoints: 0,  meldProb: 0.3,  blunderProb: 0.35 },
-    halado: { exchangeProb: 0.9,  closeProb: 0.35, closeMinPoints: 45, meldProb: 0.85, blunderProb: 0 }
+    kezdo:  { exchangeProb: 0.2,  closeProb: 0.02, closeMinPoints: 0,  meldProb: 0.3,  blunderProb: 0.35 },
+    halado: { exchangeProb: 0.9,  closeProb: 0.10, closeMinPoints: 50, meldProb: 0.85, blunderProb: 0 }
   };
 
   function botAction(hand, player, rng, level) {
@@ -510,7 +510,7 @@
         var trumpCount = mine.filter(function (c) { return c.suit === hand.trump; }).length;
         var estimate = hand.points[player] + bossPts + bossCount * 4;
         if (legal.melds.length) estimate += legal.melds.indexOf(hand.trump) !== -1 ? 40 : 20;
-        if (estimate >= 68 && hand.points[opp] <= 44 && trumpCount >= 2) return { type: 'close' };
+        if (estimate >= 68 && hand.points[opp] <= 44 && trumpCount >= 2 && rng() < 0.25) return { type: 'close' };
       }
 
       var bosses = choices.filter(isBoss);
